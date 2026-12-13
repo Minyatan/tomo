@@ -33,7 +33,32 @@ pub(crate) fn encode_astc(img: &RgbaImage, ch: ChannelFormat, srgb: bool) -> Res
     Ok(out)
 }
 
+fn padded_bc_image(image: &RgbaImage) -> std::borrow::Cow<'_, RgbaImage> {
+    let width = image.width.div_ceil(4) * 4;
+    let height = image.height.div_ceil(4) * 4;
+    if (width, height) == (image.width, image.height) {
+        return std::borrow::Cow::Borrowed(image);
+    }
+
+    let mut data = Vec::with_capacity(width as usize * height as usize * 4);
+    for y in 0..height {
+        for x in 0..width {
+            let source_x = x.min(image.width - 1);
+            let source_y = y.min(image.height - 1);
+            let offset = (source_y as usize * image.width as usize + source_x as usize) * 4;
+            data.extend_from_slice(&image.data[offset..offset + 4]);
+        }
+    }
+
+    std::borrow::Cow::Owned(RgbaImage {
+        width,
+        height,
+        data,
+    })
+}
+
 pub(crate) fn encode_bc4(img: &RgbaImage) -> Vec<u8> {
+    let img = padded_bc_image(img);
     let r: Vec<u8> = img.data.chunks_exact(4).map(|p| p[0]).collect();
     let surf = intel_tex_2::RSurface {
         width: img.width,
@@ -45,6 +70,7 @@ pub(crate) fn encode_bc4(img: &RgbaImage) -> Vec<u8> {
 }
 
 pub(crate) fn encode_bc5(img: &RgbaImage) -> Vec<u8> {
+    let img = padded_bc_image(img);
     let rg: Vec<u8> = img
         .data
         .chunks_exact(4)
@@ -60,6 +86,7 @@ pub(crate) fn encode_bc5(img: &RgbaImage) -> Vec<u8> {
 }
 
 pub(crate) fn encode_bc7(img: &RgbaImage) -> Vec<u8> {
+    let img = padded_bc_image(img);
     let surf = intel_tex_2::RgbaSurface {
         width: img.width,
         height: img.height,
